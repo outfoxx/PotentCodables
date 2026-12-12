@@ -191,6 +191,32 @@ class ASN1Tests: XCTestCase {
     XCTAssertEqual(offset(23), -39600)
   }
 
+  func testGeneralizedTimeWritingOmitsFractionalSecondsTrailingZeros() throws {
+
+    func written(_ date: Date, _ timeZone: TimeZone = .utc) throws -> String? {
+      let data = try ASN1DERWriter.write(.generalizedTime(ZonedDate(date: date, timeZone: timeZone)))
+      return String(data: data.dropFirst(2), encoding: .ascii)
+    }
+
+    // 2025-11-19 21:47:59 UTC
+    let date = Date(timeIntervalSince1970: 1_763_588_879)
+
+    XCTAssertEqual(try written(date), "20251119214759Z")
+    XCTAssertEqual(try written(date + 0.5), "20251119214759.5Z")
+    XCTAssertEqual(try written(date + 0.25), "20251119214759.25Z")
+    XCTAssertEqual(try written(date + 0.125), "20251119214759.125Z")
+    XCTAssertEqual(try written(date, TimeZone(secondsFromGMT: 3600)!), "20251119224759+0100")
+    XCTAssertEqual(try written(date + 0.5, TimeZone(secondsFromGMT: 3600)!), "20251119224759.5+0100")
+    XCTAssertEqual(try written(date + 0.5, TimeZone(secondsFromGMT: -19800)!), "20251119161759.5-0530")
+
+    let values = try ASN1DERReader.parse(data: ASN1DERWriter.write([
+      .generalizedTime(ZonedDate(date: date, timeZone: .utc)),
+      .generalizedTime(ZonedDate(date: date + 0.5, timeZone: .utc)),
+    ]))
+    XCTAssertEqual(values[0].generalizedTimeValue?.zonedDate.date, date)
+    XCTAssertEqual(values[1].generalizedTimeValue?.zonedDate.date, date + 0.5)
+  }
+
   func testUTCTimeEncodingDecoding() throws {
 
     struct TestStruct: Codable, Equatable {

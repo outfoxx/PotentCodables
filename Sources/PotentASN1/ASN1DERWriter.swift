@@ -170,7 +170,8 @@ import Foundation
 
     case .generalizedTime(let value):
       let formatter = GeneralizedFormatters.for(timeZone: value.timeZone)
-      let ascii = try data(forString: formatter.string(from: value.date), encoding: .ascii)
+      let string = GeneralizedFormatters.omittingFractionalSecondsTrailingZeros(formatter.string(from: value.date))
+      let ascii = try data(forString: string, encoding: .ascii)
       try append(tag: .generalizedTime, length: ascii.count)
       append(data: ascii)
 
@@ -330,6 +331,23 @@ private enum GeneralizedFormatters {
     generalizedFormatters[timeZone] = formatter
 
     return formatter
+  }
+
+  /// Removes trailing zeros from the fractional seconds, and the decimal
+  /// point too when the fraction is zero (X.690 11.7.3).
+  static func omittingFractionalSecondsTrailingZeros(_ string: String) -> String {
+    guard let point = string.firstIndex(of: ".") else {
+      return string
+    }
+    let fractionStart = string.index(after: point)
+    let fractionEnd = string[fractionStart...].firstIndex { !("0" ... "9").contains($0) } ?? string.endIndex
+    var fraction = string[fractionStart ..< fractionEnd]
+    while fraction.last == "0" {
+      fraction = fraction.dropLast()
+    }
+    let seconds = String(string[..<point])
+    let zone = String(string[fractionEnd...])
+    return fraction.isEmpty ? seconds + zone : seconds + "." + fraction + zone
   }
 
 }
